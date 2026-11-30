@@ -11,14 +11,14 @@ lines=[ # per scene: list of (subtitle, spoken text)
 ]
 mins=[7.5,8,7,7.5,8.5,7.5,10]; lead=[1.0,1.6,0.6,0.6,0.8,0.5,0.6]
 def tts(text):
-    subprocess.run(['python3','-m','piper','-m',M,'-s',SP,'--length-scale','1.12','-f','tmp.wav'],input=text.encode(),check=True,capture_output=True)
+    subprocess.run(['python3','-m','piper','-m',M,'-s',SP,'--length-scale','1.3','-f','tmp.wav'],input=text.encode(),check=True,capture_output=True)
     w=wave.open('tmp.wav');x=np.frombuffer(w.readframes(w.getnframes()),np.int16).astype(np.float32)/32768
     nz=np.where(np.abs(x)>0.01)[0]; return x[max(0,nz[0]-200):nz[-1]+800]
 scenes=[];clips=[];T=0
 for i,sc in enumerate(lines):
     t=lead[i];subs=[]
     for k,(sub,sp) in enumerate(sc):
-        a=tts(sp);clips.append((T+t,a));subs.append([round(t-.15,3),round(t+len(a)/SR+.35,3),sub]);t+=len(a)/SR+(0.55 if i!=6 else 1.6)
+        a=tts(sp);clips.append((T+t,a));subs.append([round(t-.15,3),round(t+len(a)/SR+.35,3),sub]);t+=len(a)/SR+(0.8 if i!=6 else 1.8)
     dur=max(mins[i],t+0.9)
     for s in subs[:-1]: pass
     for k in range(len(subs)-1): subs[k][1]=min(subs[k][1],subs[k+1][0])
