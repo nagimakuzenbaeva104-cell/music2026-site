@@ -62,23 +62,22 @@ const mouth = (f: number, who: Who) => {
 /* ---------------- 3D stage ---------------- */
 type Cam = { x: number; y: number; z: number; yaw?: number; roll?: number };
 const PERSP = 1000;
+// 2D-projected parallax (no CSS 3D): headless Chromium mis-captures large preserve-3d layers.
+const CamCtx = React.createContext<Cam>({ x: 0, y: 0, z: 0 });
 const Stage: React.FC<{ cam: Cam; children: React.ReactNode }> = ({ cam, children }) => (
-  <AbsoluteFill style={{ perspective: PERSP, perspectiveOrigin: "50% 50%", overflow: "hidden" }}>
-    <div
-      style={{
-        position: "absolute",
-        inset: 0,
-        transformStyle: "preserve-3d",
-        transform: `rotateZ(${cam.roll ?? 0}deg) translate3d(${-cam.x}px, ${-cam.y}px, ${cam.z}px) rotateY(${cam.yaw ?? 0}deg)`,
-      }}
-    >
-      {children}
-    </div>
+  <AbsoluteFill style={{ overflow: "hidden" }}>
+    <AbsoluteFill style={{ transform: `rotate(${cam.roll ?? 0}deg)` }}>
+      <CamCtx.Provider value={cam}>{children}</CamCtx.Provider>
+    </AbsoluteFill>
   </AbsoluteFill>
 );
-// depth z > 0 = farther away, z < 0 = closer. Scale compensates so layer looks "designed size" at cam.z = 0.
+// depth z > 0 = farther away, z < 0 = closer. Layer looks "designed size" at cam.z = 0.
 const Layer: React.FC<{ z: number; blur?: number; children: React.ReactNode; w?: number }> = ({ z, blur, children, w = 1920 }) => {
-  const s = (PERSP + z) / PERSP;
+  const cam = React.useContext(CamCtx);
+  const k = PERSP / (PERSP + z - cam.z);
+  const s = ((PERSP + z) / PERSP) * k;
+  // small yaw approximated as extra horizontal parallax
+  const yawShift = (cam.yaw ?? 0) * 12 * (z / 1000);
   return (
     <div
       style={{
@@ -87,7 +86,8 @@ const Layer: React.FC<{ z: number; blur?: number; children: React.ReactNode; w?:
         top: 0,
         width: w,
         height: 1080,
-        transform: `translateZ(${-z}px) scale(${s})`,
+        transformOrigin: "50% 50%",
+        transform: `translate(${-k * cam.x + yawShift}px, ${-k * cam.y}px) scale(${s})`,
         filter: blur ? `blur(${blur}px)` : undefined,
       }}
     >
