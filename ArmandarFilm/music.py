@@ -1,5 +1,6 @@
 import numpy as np, wave
-sr=44100; T=55.0; N=int(sr*T); out=np.zeros((N,2))
+import json
+sr=44100; T=json.load(open('timeline.json'))['total']+0.5; N=int(sr*T); out=np.zeros((N,2))
 def f(n): return 440*2**((n-69)/12)
 def piano(freq,dur,vel):
     t=np.arange(int(sr*dur))/sr
@@ -12,7 +13,9 @@ def pad(freqs,dur):
     env=np.minimum(1,t/1.2)*np.minimum(1,(dur-t)/1.2)
     return s*env*0.025
 def add(sig,start,pan=0.5):
-    i=int(start*sr); j=min(N,i+len(sig)); sig=sig[:j-i]
+    i=int(start*sr)
+    if i>=N: return
+    j=min(N,i+len(sig)); sig=sig[:j-i]
     out[i:j,0]+=sig*(1-pan); out[i:j,1]+=sig*pan
 bpm=70; beat=60/bpm; bar=beat*4
 # Am F C G | Am F C E | F G Em Am | F G C(sus) ...
@@ -21,7 +24,8 @@ prog=[[57,60,64],[53,57,60],[48,52,55],[55,59,62],[57,60,64],[53,57,60],[48,52,5
 melody={4:[76,74,72,71],5:[72,69,72,74],6:[76,79,76,74],7:[71,68,71,72],8:[72,74,76,77],9:[79,77,76,74],10:[76,74,71,72],11:[72,71,69,69],
         12:[77,76,74,72],13:[74,76,79,77],14:[76,72,74,72],15:[72]}
 t0=0.0
-for bi,ch in enumerate(prog):
+for bi in range(int(T/(60/70*4))+1):
+    ch=prog[bi%len(prog)]
     st=t0+bi*bar
     if st>T: break
     add(pad([f(n) for n in ch],bar+1.2),st)
