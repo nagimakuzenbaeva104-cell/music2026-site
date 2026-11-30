@@ -54,7 +54,10 @@ const NAME: Record<Who, string> = { n: "Автор", b: "Нұрлан", t: "Сә
 const COLOR: Record<Who, string> = { n: "#ffd166", b: "#7ec8ff", t: "#ff9fb8", m: "#7ec8ff", o: "#ff9fb8" };
 
 export const MakarenkoComposition = () => (
-  <Composition id="MakarenkoSchool" component={MakarenkoFilm} durationInFrames={TOTAL} fps={FPS} width={1920} height={1080} />
+  <>
+    <Composition id="MakarenkoSchool" component={MakarenkoFilm} durationInFrames={TOTAL} fps={FPS} width={1920} height={1080} defaultProps={{ vertical: false }} />
+    <Composition id="MakarenkoShorts" component={MakarenkoFilm} durationInFrames={TOTAL} fps={FPS} width={1080} height={1920} defaultProps={{ vertical: true }} />
+  </>
 );
 
 /* ---------- helpers ---------- */
@@ -274,7 +277,7 @@ const GateScene: React.FC<{ f: number }> = ({ f }) => (
 );
 
 const QUOTE = "«Адамға барынша көп талап қой, сонымен бірге оны барынша көп құрметте»";
-const ClassScene: React.FC<{ f: number; quoteStart: number }> = ({ f, quoteStart }) => {
+const ClassScene: React.FC<{ f: number; quoteStart: number; vertical?: boolean }> = ({ f, quoteStart, vertical }) => {
   const shown = Math.floor(interpolate(f, [quoteStart, quoteStart + 150], [0, QUOTE.length], clamp));
   return (
     <AbsoluteFill>
@@ -288,7 +291,7 @@ const ClassScene: React.FC<{ f: number; quoteStart: number }> = ({ f, quoteStart
         <rect x="90" y="170" width="260" height="140" fill="#fff" stroke="#6b4226" strokeWidth="8" />
         <text x="220" y="255" textAnchor="middle" fontSize="34" fill="#1d3557" fontWeight="800" fontFamily="Arial">ҚАЗАҚСТАН</text>
       </svg>
-      <div style={{ position: "absolute", left: 450, top: 180, width: 1020, color: "#f1faee", fontFamily: "'Comic Sans MS', 'Segoe Print', cursive", fontSize: 58, lineHeight: 1.3, textAlign: "center" }}>
+      <div style={{ position: "absolute", left: vertical ? 620 : 450, top: vertical ? 165 : 180, width: vertical ? 680 : 1020, color: "#f1faee", fontFamily: "'Comic Sans MS', 'Segoe Print', cursive", fontSize: vertical ? 46 : 58, lineHeight: 1.3, textAlign: "center" }}>
         {QUOTE.slice(0, shown)}
         {shown >= QUOTE.length ? <div style={{ fontSize: 46, marginTop: 24, color: "#ffd166", opacity: interpolate(f, [quoteStart + 150, quoteStart + 170], [0, 1], clamp) }}>— А.С. Макаренко</div> : null}
       </div>
@@ -391,7 +394,7 @@ const ReturnScene: React.FC<{ f: number }> = ({ f }) => (
 );
 
 /* ---------- overlays ---------- */
-const Subtitle: React.FC<{ f: number }> = ({ f }) => {
+const Subtitle: React.FC<{ f: number; vertical?: boolean; high?: boolean }> = ({ f, vertical, high }) => {
   const l = speakingAt(f);
   if (!l) return null;
   const k = f - l.from;
@@ -401,16 +404,16 @@ const Subtitle: React.FC<{ f: number }> = ({ f }) => {
     <div
       style={{
         position: "absolute",
-        bottom: 36,
-        left: narr ? 260 : 560,
-        right: narr ? 260 : 560,
+        bottom: vertical ? (high ? 1380 : 360) : 36,
+        left: vertical ? 50 : narr ? 260 : 560,
+        right: vertical ? 50 : narr ? 260 : 560,
         opacity: op,
         background: "rgba(12,14,28,0.8)",
         borderRadius: 22,
         padding: "18px 30px",
         fontFamily: "Arial, sans-serif",
         color: "#fff",
-        fontSize: 38,
+        fontSize: vertical ? 50 : 38,
         lineHeight: 1.25,
         textAlign: "center",
         fontStyle: narr ? "italic" : "normal",
@@ -429,7 +432,7 @@ const Title: React.FC<{ f: number; dur: number; text: string; sub: string; small
   const op = interpolate(f, [0, 10, dur - 20, dur], [0, 1, 1, 0], clamp);
   return (
     <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", opacity: op, background: "radial-gradient(rgba(20,20,40,0.55), rgba(10,10,25,0.85))" }}>
-      <div style={{ transform: `scale(${0.8 + 0.2 * s})`, textAlign: "center", fontFamily: "Arial, sans-serif" }}>
+      <div style={{ transform: `scale(${0.8 + 0.2 * s})`, textAlign: "center", fontFamily: "Arial, sans-serif", maxWidth: "92%" }}>
         <div style={{ fontSize: 130, fontWeight: 900, color: "#ffd166", letterSpacing: 6, textShadow: "0 10px 30px rgba(0,0,0,0.6)" }}>{text}</div>
         <div style={{ fontSize: 52, color: "#fff", marginTop: 18, fontWeight: 700, opacity: interpolate(f, [20, 40], [0, 1], clamp) }}>{sub}</div>
         {small ? <div style={{ fontSize: 34, color: "#ddd", marginTop: 18, opacity: interpolate(f, [40, 60], [0, 1], clamp) }}>{small}</div> : null}
@@ -451,8 +454,47 @@ const Hearts: React.FC<{ f: number }> = ({ f }) => (
   </svg>
 );
 
+/* ---------- vertical camera ---------- */
+const VS = 1.45; // scene scale in vertical mode
+const SCENE_TOP = 180;
+const manCenterAt = (g: number) => {
+  const retFrom = TIMED[7].from - 10;
+  const manX = interpolate(g - retFrom, [0, 80], [1950, 1180], clamp);
+  const closer = interpolate(g, [TIMED[9].from, TIMED[9].from + 40], [0, 220], clamp);
+  return manX - closer + 180;
+};
+const rawTarget = (g: number): number => {
+  if (g < INTRO) return 960;
+  const l = [...TIMED].reverse().find((x) => g >= x.from - 6) ?? TIMED[0];
+  if (l.scene === "return") return (600 + Math.min(manCenterAt(g), 1500)) / 2;
+  if (l.scene === "study") return 760;
+  if (l.scene === "years") return 960;
+  if (l.scene === "class" && l.idx === 4) return 960;
+  if (l.who === "t") return l.scene === "class" ? 300 : 360;
+  if (l.who === "b") return l.scene === "class" ? 1640 : 1580;
+  return 960;
+};
+const rawScale = (g: number) => {
+  if (g < INTRO) return VS;
+  const l = [...TIMED].reverse().find((x) => g >= x.from - 6) ?? TIMED[0];
+  return l.scene === "return" ? 1.06 : VS;
+};
+const SCENE_BOTTOM = SCENE_TOP + 1080 * VS;
+const cam = (f: number) => {
+  let sx = 0;
+  let ss = 0;
+  const N = 16;
+  for (let i = 0; i < N; i++) {
+    sx += rawTarget(Math.max(0, f - i));
+    ss += rawScale(Math.max(0, f - i));
+  }
+  const scale = ss / N;
+  const half = 540 / scale;
+  return { x: Math.max(half, Math.min(1920 - half, sx / N)), scale };
+};
+
 /* ---------- main ---------- */
-export const MakarenkoFilm: React.FC = () => {
+export const MakarenkoFilm: React.FC<{ vertical?: boolean }> = ({ vertical = false }) => {
   const f = useCurrentFrame();
   const scene = (n: SceneName) => SCENES.find((s) => s.name === n)!;
   const gate = scene("gate");
@@ -471,14 +513,14 @@ export const MakarenkoFilm: React.FC = () => {
 
   const COMPS: Record<SceneName, React.FC<{ f: number }>> = {
     gate: GateScene,
-    class: ({ f: lf }) => <ClassScene f={lf} quoteStart={quoteStart} />,
+    class: ({ f: lf }) => <ClassScene f={lf} quoteStart={quoteStart} vertical={vertical} />,
     study: StudyScene,
     years: YearsScene,
     return: ReturnScene,
   };
 
-  return (
-    <AbsoluteFill style={{ background: "#000" }}>
+  const stage = (
+    <>
       {SCENES.map((sc) => {
         const C = COMPS[sc.name];
         const local = f - sc.from;
@@ -513,18 +555,50 @@ export const MakarenkoFilm: React.FC = () => {
       })}
 
       {/* film vignette */}
-      <AbsoluteFill style={{ background: "radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.45) 100%)", pointerEvents: "none" }} />
+      {vertical ? null : <AbsoluteFill style={{ background: "radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.45) 100%)", pointerEvents: "none" }} />}
+    </>
+  );
+
+  return (
+    <AbsoluteFill style={{ background: "#000" }}>
+      {vertical ? (
+        <>
+          <AbsoluteFill style={{ background: "linear-gradient(#1b1035, #3a1d3f 50%, #1b1035)" }} />
+          <AbsoluteFill style={{ background: "linear-gradient(#ff7f6b, #ff9e7d 80%)", opacity: interpolate(cam(f).scale, [1.06, 1.45], [1, 0], clamp) }} />
+          <div
+            style={{
+              position: "absolute",
+              left: 0,
+              top: SCENE_BOTTOM - 1080 * cam(f).scale,
+              width: 1920,
+              height: 1080,
+              overflow: "hidden",
+              transformOrigin: "0 0",
+              transform: `translateX(${540 - cam(f).x * cam(f).scale}px) scale(${cam(f).scale})`,
+            }}
+          >
+            {stage}
+          </div>
+          <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: SCENE_TOP, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", fontFamily: "Arial", background: "linear-gradient(#120a24, #1b1035)" }}>
+            <div style={{ fontSize: 58, fontWeight: 900, color: "#ffd166", letterSpacing: 3 }}>ҰСТАЗ ЖҮРЕГІ</div>
+            <div style={{ fontSize: 32, color: "#fff", opacity: 0.85 }}>Құлсары · №9 мектеп</div>
+          </div>
+          <div style={{ position: "absolute", top: SCENE_BOTTOM - 8, left: 0, right: 0, bottom: 0, background: "linear-gradient(#1b1035, #120a24)" }} />
+        </>
+      ) : (
+        stage
+      )}
 
       {/* "years later" card */}
       <Sequence from={TIMED[7].from - 40} durationInFrames={60}>
-        <AbsoluteFill style={{ justifyContent: "flex-start", alignItems: "center", paddingTop: 80 }}>
+        <AbsoluteFill style={{ justifyContent: "flex-start", alignItems: "center", paddingTop: vertical ? 280 : 80 }}>
           <div style={{ fontFamily: "Arial", fontSize: 64, fontWeight: 900, color: "#fff", textShadow: "0 6px 20px rgba(0,0,0,0.7)" }}>
             20 жылдан соң...
           </div>
         </AbsoluteFill>
       </Sequence>
 
-      <Subtitle f={f} />
+      <Subtitle f={f} vertical={vertical} high={vertical && cam(f).scale < 1.2} />
 
       <Sequence durationInFrames={INTRO}>
         <Title f={f} dur={INTRO} text="ҰСТАЗ ЖҮРЕГІ" sub="Құлсары қаласы · №9 мектеп" />
