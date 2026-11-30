@@ -44,7 +44,10 @@ const SCENES = SCENE_START.map(([name, from], i) => ({ name, from, to: i < SCENE
 const XF = 24;
 
 export const HeartCityComposition = () => (
-  <Composition id="KulsaryHeart" component={HeartCity} durationInFrames={TOTAL} fps={FPS} width={1920} height={1080} />
+  <>
+    <Composition id="KulsaryHeart" component={HeartCity} durationInFrames={TOTAL} fps={FPS} width={1920} height={1080} defaultProps={{ vertical: false }} />
+    <Composition id="KulsaryHeartShorts" component={HeartCity} durationInFrames={TOTAL} fps={FPS} width={1080} height={1920} defaultProps={{ vertical: true }} />
+  </>
 );
 
 /* ---------------- speaking ---------------- */
@@ -363,11 +366,43 @@ const Snow: React.FC<{ f: number; n?: number; wind?: number }> = ({ f, n = 140, 
   </svg>
 );
 
+
+/* ---------------- shared camera paths (also used by vertical reframe) ---------------- */
+const pOf = (t: number, d: number) => interpolate(t, [0, d], [0, 1], { ...clamp, easing: ease });
+const camFly = (t: number, d: number): Cam => {
+  const p = pOf(t, d);
+  return { x: interpolate(p, [0, 1], [-120, 60]), y: interpolate(p, [0, 1], [-60, 40]), z: interpolate(p, [0, 1], [0, 420]), yaw: interpolate(p, [0, 1], [3, -2]) };
+};
+const camStreet = (t: number, d: number): Cam => {
+  const p = pOf(t, d);
+  return { x: interpolate(p, [0, 1], [-160, 120]), y: 0, z: interpolate(p, [0, 1], [40, 220]), yaw: interpolate(p, [0, 1], [-4, 3]) };
+};
+const camVahta = (t: number, d: number): Cam => {
+  const p = pOf(t, d);
+  return { x: interpolate(p, [0, 1], [80, -60]), y: 10, z: interpolate(p, [0, 1], [0, 260]), yaw: interpolate(p, [0, 1], [3, -3]) };
+};
+const camSnow = (t: number, d: number): Cam => {
+  const p = pOf(t, d);
+  return { x: interpolate(p, [0, 1], [-100, 160]), y: 0, z: interpolate(p, [0, 1], [60, 240]), yaw: interpolate(p, [0, 1], [-3, 2]) };
+};
+const camFeast = (t: number, d: number): Cam => {
+  const p = pOf(t, d);
+  return { x: interpolate(p, [0, 1], [0, 40]), y: interpolate(p, [0, 1], [-40, 20]), z: interpolate(p, [0, 1], [0, 300]), yaw: interpolate(p, [0, 1], [-2, 2]) };
+};
+const streetMotion = (t: number, d: number) => {
+  const l3 = TIMED[3].from - SCENES[1].from;
+  const l4end = TIMED[4].from + TIMED[4].frames - SCENES[1].from;
+  return { l3, l4end, boyX: interpolate(t, [0, l3 + 10], [1650, 1120], clamp), together: interpolate(t, [l4end - 20, d + 30], [0, 260], clamp) };
+};
+const snowPush = (t: number, d: number) => {
+  const l9 = TIMED[9].from - SCENES[3].from;
+  return interpolate(t, [l9 + 70, d + 10], [0, 520], { ...clamp, easing: Easing.in(Easing.quad) });
+};
+
 /* ---------------- scenes ---------------- */
 const FlyScene: React.FC<{ t: number; f: number; d: number }> = ({ t, f, d }) => {
-  const p = interpolate(t, [0, d], [0, 1], { ...clamp, easing: ease });
   const dawn = interpolate(t, [0, d * 0.8], [0, 1], clamp);
-  const cam: Cam = { x: interpolate(p, [0, 1], [-120, 60]), y: interpolate(p, [0, 1], [-60, 40]), z: interpolate(p, [0, 1], [0, 420]), yaw: interpolate(p, [0, 1], [3, -2]) };
+  const cam = camFly(t, d);
   const sky = `linear-gradient(rgb(${15 + dawn * 60},${20 + dawn * 70},${60 + dawn * 100}), rgb(${60 + dawn * 195},${40 + dawn * 120},${90 + dawn * 40}) 70%, rgb(${120 + dawn * 135},${80 + dawn * 130},${80 + dawn * 30}))`;
   return (
     <AbsoluteFill>
@@ -418,12 +453,8 @@ const FlyScene: React.FC<{ t: number; f: number; d: number }> = ({ t, f, d }) =>
 };
 
 const StreetScene: React.FC<{ t: number; f: number; d: number }> = ({ t, f, d }) => {
-  const p = interpolate(t, [0, d], [0, 1], { ...clamp, easing: ease });
-  const cam: Cam = { x: interpolate(p, [0, 1], [-160, 120]), y: 0, z: interpolate(p, [0, 1], [40, 220]), yaw: interpolate(p, [0, 1], [-4, 3]) };
-  const l3 = TIMED[3].from - SCENES[1].from;
-  const l4end = TIMED[4].from + TIMED[4].frames - SCENES[1].from;
-  const boyX = interpolate(t, [0, l3 + 10], [1650, 1120], clamp);
-  const together = interpolate(t, [l4end - 20, d + 30], [0, 260], clamp);
+  const cam = camStreet(t, d);
+  const { l3, l4end, boyX, together } = streetMotion(t, d);
   const walkingBoy = t < l3 + 10 || t > l4end - 20;
   return (
     <AbsoluteFill>
@@ -487,8 +518,7 @@ const StreetScene: React.FC<{ t: number; f: number; d: number }> = ({ t, f, d })
 };
 
 const VahtaScene: React.FC<{ t: number; f: number; d: number }> = ({ t, f, d }) => {
-  const p = interpolate(t, [0, d], [0, 1], { ...clamp, easing: ease });
-  const cam: Cam = { x: interpolate(p, [0, 1], [80, -60]), y: 10, z: interpolate(p, [0, 1], [0, 260]), yaw: interpolate(p, [0, 1], [3, -3]) };
+  const cam = camVahta(t, d);
   const base = SCENES[2].from;
   const l7end = TIMED[7].from + TIMED[7].frames - base;
   const dadX = interpolate(t, [l7end + 5, l7end + 45], [860, 1250], clamp);
@@ -556,11 +586,11 @@ const VahtaScene: React.FC<{ t: number; f: number; d: number }> = ({ t, f, d }) 
 const SnowScene: React.FC<{ t: number; f: number; d: number }> = ({ t, f, d }) => {
   const base = SCENES[3].from;
   const l9 = TIMED[9].from - base;
-  const push = interpolate(t, [l9 + 70, d + 10], [0, 520], { ...clamp, easing: Easing.in(Easing.quad) });
+  const push = snowPush(t, d);
   const stuck = t < l9 + 70;
   const shake = stuck && t > l9 ? Math.sin(f * 1.7) * 3 : 0;
-  const p = interpolate(t, [0, d], [0, 1], { ...clamp, easing: ease });
-  const cam: Cam = { x: interpolate(p, [0, 1], [-100, 160]) + shake, y: 0, z: interpolate(p, [0, 1], [60, 240]), yaw: interpolate(p, [0, 1], [-3, 2]), roll: shake * 0.15 };
+  const cs = camSnow(t, d);
+  const cam: Cam = { ...cs, x: cs.x + shake, roll: shake * 0.15 };
   return (
     <AbsoluteFill>
       <AbsoluteFill style={{ background: "linear-gradient(#2b2d42, #5c677d 60%, #8d99ae)" }} />
@@ -615,8 +645,7 @@ const SnowScene: React.FC<{ t: number; f: number; d: number }> = ({ t, f, d }) =
 };
 
 const FeastScene: React.FC<{ t: number; f: number; d: number }> = ({ t, f, d }) => {
-  const p = interpolate(t, [0, d], [0, 1], { ...clamp, easing: ease });
-  const cam: Cam = { x: interpolate(p, [0, 1], [0, 40]), y: interpolate(p, [0, 1], [-40, 20]), z: interpolate(p, [0, 1], [0, 300]), yaw: interpolate(p, [0, 1], [-2, 2]) };
+  const cam = camFeast(t, d);
   const guests: Partial<PersonProps>[] = [
     { top: "#e63946", hair: "bun" },
     { top: "#2a9d8f", head: "takiya", hair: "short", beard: true },
@@ -772,9 +801,46 @@ const SCENE_COMP: Record<SceneName, React.FC<{ t: number; f: number; d: number }
   heart: HeartScene,
 };
 
+/* ---------------- vertical reframe ---------------- */
+const VS = 1.45;
+const V_BOTTOM = 1750;
+const proj = (x: number, cam: Cam) => 960 + (x - 960 - cam.x) * (PERSP / (PERSP - cam.z));
+const rawFocus = (g: number): { x: number; s: number } => {
+  const sc = [...SCENES].reverse().find((x) => g >= x.from) ?? SCENES[0];
+  const t = g - sc.from;
+  const d = sc.to - sc.from + XF;
+  switch (sc.name) {
+    case "street": {
+      const m = streetMotion(t, d);
+      return { x: proj((850 + m.boyX) / 2 - m.together, camStreet(t, d)), s: VS };
+    }
+    case "vahta":
+      return { x: proj(860, camVahta(t, d)), s: VS };
+    case "snow":
+      return { x: proj(800 + snowPush(t, d), camSnow(t, d)), s: 1.15 };
+    case "feast":
+      return { x: proj(960, camFeast(t, d)), s: 1.2 };
+    default:
+      return { x: 960, s: VS };
+  }
+};
+const vcam = (f: number) => {
+  let x = 0;
+  let s = 0;
+  const N = 16;
+  for (let i = 0; i < N; i++) {
+    const r = rawFocus(Math.max(0, f - i));
+    x += r.x;
+    s += r.s;
+  }
+  s /= N;
+  const half = 540 / s;
+  return { x: Math.max(half, Math.min(1920 - half, x / N)), s };
+};
+
 /* ---------------- overlays ---------------- */
 const NAME: Record<Who, string> = { n: "", b: "Бала", a: "Апа", g: "Қызы", f: "Әкесі", m: "Жігіт" };
-const Subtitle: React.FC<{ f: number }> = ({ f }) => {
+const Subtitle: React.FC<{ f: number; vertical?: boolean }> = ({ f, vertical }) => {
   const l = speakingAt(f);
   if (!l || l.idx === 11) return null;
   const k = f - l.from;
@@ -784,13 +850,13 @@ const Subtitle: React.FC<{ f: number }> = ({ f }) => {
     <div
       style={{
         position: "absolute",
-        bottom: 80,
-        left: 220,
-        right: 220,
+        bottom: vertical ? 200 : 80,
+        left: vertical ? 30 : 220,
+        right: vertical ? 30 : 220,
         opacity: op,
         textAlign: "center",
         fontFamily: "Georgia, 'Times New Roman', serif",
-        fontSize: 46,
+        fontSize: vertical ? 50 : 46,
         color: "#fff",
         fontStyle: narr ? "italic" : "normal",
         textShadow: "0 3px 12px rgba(0,0,0,0.9), 0 0 2px #000",
@@ -812,7 +878,7 @@ const Letterbox = () => (
   </>
 );
 
-export const HeartCity: React.FC = () => {
+export const HeartCity: React.FC<{ vertical?: boolean }> = ({ vertical = false }) => {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
   const titleIn = spring({ frame: f - 20, fps, config: { damping: 20 } });
@@ -821,8 +887,25 @@ export const HeartCity: React.FC = () => {
   const finalFrom = TIMED[11].from;
   const finS = spring({ frame: f - finalFrom, fps, config: { damping: 14 } });
   const nameFrom = TIMED[1].from;
+  const vc = vertical ? vcam(f) : { x: 960, s: 1 };
   return (
     <AbsoluteFill style={{ background: "#000" }}>
+      <div
+        style={
+          vertical
+            ? {
+                position: "absolute",
+                left: 0,
+                top: V_BOTTOM - 1080 * vc.s,
+                width: 1920,
+                height: 1080,
+                overflow: "hidden",
+                transformOrigin: "0 0",
+                transform: `translateX(${540 - vc.x * vc.s}px) scale(${vc.s})`,
+              }
+            : { position: "absolute", inset: 0 }
+        }
+      >
       {SCENES.map((sc) => {
         const C = SCENE_COMP[sc.name];
         const t = f - sc.from;
@@ -836,23 +919,33 @@ export const HeartCity: React.FC = () => {
           </Sequence>
         );
       })}
+      </div>
+      {vertical ? (
+        <>
+          <div style={{ position: "absolute", left: 0, right: 0, top: 0, height: V_BOTTOM - 1080 * vc.s + 2, background: "linear-gradient(#05000f, #1a0b2e)" }} />
+          <div style={{ position: "absolute", left: 0, right: 0, top: V_BOTTOM - 2, bottom: 0, background: "linear-gradient(#1a0b2e, #05000f)" }} />
+          <div style={{ position: "absolute", top: 60, left: 0, right: 0, textAlign: "center", fontFamily: "Georgia, serif", color: "#ffd166", fontSize: 44, letterSpacing: 8, opacity: interpolate(f, [150, 180], [0, 1], clamp) }}>
+            ҮЛКЕН ЖҮРЕК
+          </div>
+        </>
+      ) : null}
 
       {/* opening title */}
       <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", opacity: titleOp }}>
         <div style={{ transform: `translateZ(0) scale(${0.85 + 0.15 * titleIn})`, textAlign: "center", fontFamily: "Georgia, serif", color: "#fff", textShadow: "0 6px 30px rgba(0,0,0,0.7)" }}>
           <div style={{ fontSize: 40, letterSpacing: 14, opacity: 0.85 }}>АНИМАЦИЯЛЫҚ ФИЛЬМ</div>
-          <div style={{ fontSize: 120, fontWeight: 700, letterSpacing: 6, marginTop: 10 }}>ҮЛКЕН ЖҮРЕК</div>
+          <div style={{ fontSize: vertical ? 104 : 120, fontWeight: 700, letterSpacing: 6, marginTop: 10 }}>ҮЛКЕН ЖҮРЕК</div>
         </div>
       </AbsoluteFill>
 
       {/* city name reveal on "Оның аты — Құлсары" */}
       <Sequence from={nameFrom} durationInFrames={TIMED[2].from + TIMED[2].frames - nameFrom}>
-        <AbsoluteFill style={{ justifyContent: "flex-start", alignItems: "center", paddingTop: 170 }}>
+        <AbsoluteFill style={{ justifyContent: "flex-start", alignItems: "center", paddingTop: vertical ? 420 : 170 }}>
           <div
             style={{
               fontFamily: "Arial",
               fontWeight: 900,
-              fontSize: 150,
+              fontSize: vertical ? 120 : 150,
               letterSpacing: interpolate(f - nameFrom, [0, 60], [40, 12], clamp),
               color: "#ffd166",
               opacity: interpolate(f - nameFrom, [0, 15, TIMED[2].from + TIMED[2].frames - nameFrom - 15, TIMED[2].from + TIMED[2].frames - nameFrom], [0, 1, 1, 0], clamp),
@@ -866,7 +959,7 @@ export const HeartCity: React.FC = () => {
 
       {/* finale text */}
       {f >= finalFrom ? (
-        <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: 120 }}>
+        <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: vertical ? 170 : 120, paddingLeft: 30, paddingRight: 30 }}>
           <div style={{ textAlign: "center", fontFamily: "Georgia, serif", transform: `scale(${0.9 + 0.1 * finS})`, opacity: finS }}>
             <div style={{ fontSize: 62, color: "#fff", textShadow: "0 4px 20px rgba(0,0,0,0.8)" }}>Құлсары — кішкентай қала,</div>
             <div style={{ fontSize: 86, fontWeight: 700, color: "#ff8fa3", textShadow: "0 0 30px rgba(255,77,109,0.8)" }}>бірақ жүрегі үлкен! ❤️</div>
@@ -874,8 +967,8 @@ export const HeartCity: React.FC = () => {
         </AbsoluteFill>
       ) : null}
 
-      <Subtitle f={f} />
-      <Letterbox />
+      <Subtitle f={f} vertical={vertical} />
+      {vertical ? null : <Letterbox />}
       {/* film grain-ish vignette */}
       <AbsoluteFill style={{ background: "radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.45))", pointerEvents: "none" }} />
       {/* fade in / out */}
